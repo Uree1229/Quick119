@@ -31,6 +31,7 @@ let known = null;                      // 이미 본 새 문의 id (첫 조회�
 let sound = null, soundOn = false, lastBeep = 0, errorTimer = null;
 let sig = { threads: '', log: '', actions: '', head: '' }, shownKey = null;
 let finishedOpen = stored('panelFinishedOpen') !== '0';   // 끝난 대화 묶음을 펼쳐 둘지. 고른 대로 기억한다.
+let quickOpen = stored('panelQuickOpen') === '1';         // 빠른 답장 목록. 처음에는 접혀 있다.
 
 const now = () => Date.now() / 1000 + clockOffset;
 const clock = (at) => new Date(at * 1000).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
@@ -171,6 +172,7 @@ function notifyHost(list = rows()) {
   window.parent.postMessage({ source: 'quick119-hospital-panel', pending, unread }, '*');
   window.parent.postMessage({ source: 'quick119-hospital-panel', type: 'threads', hospital: hid, hospitalName, threads: threads.map((t, index) => ({
     patientId: t.patientId, title: list[index].title, age: t.patient.age ?? null, symptoms: t.patient.symptoms || '', stage: t.stage,
+    summary: summaryFields(t.patient, hospital).map((f) => ({ label: f.label, value: f.value, tone: f.tone || '', wide: !!f.wide })),
     status: list[index].status, severity: list[index].sev, severityLabel: SEVERITY[list[index].sev], eta: etaLabel(t.patient, now()),
     canChat: t.stage === 'confirmed' && !!chats.get(t.key)?.canSend })) }, location.origin);
 }
@@ -358,9 +360,14 @@ function renderActions() {
       }
       if (p.needs_adjustment) nodes.push(h('p', { class: 'qp-note', text: '수용 취소를 요청했습니다. 구급대가 새 목적지를 확정할 때까지 목적지는 우리 병원으로 유지됩니다.' }));
       if (canChat && !chatPending) {
-        nodes.push(h('div', { class: 'qp-quick', role: 'group', 'aria-label': '자주 쓰는 안내' }, ...QUICK_REPLIES.map((text) =>
+        // 빠른 답장은 한 줄로 접어 둔다. 펼친 상태는 기억하고, 문장을 고르면 다시 접어 대화 자리를 돌려준다.
+        nodes.push(h('button', { type: 'button', class: 'qp-quick-toggle', id: 'quickToggle', 'aria-expanded': String(quickOpen),
+          'aria-controls': 'quickReplies', text: '빠른 답장', onclick: () => {
+            quickOpen = !quickOpen; store('panelQuickOpen', quickOpen ? '1' : '0'); sig.actions = ''; renderActions(); $('quickToggle')?.focus();
+          } }));
+        if (quickOpen) nodes.push(h('div', { class: 'qp-quick', id: 'quickReplies', role: 'group', 'aria-label': '자주 쓰는 안내' }, ...QUICK_REPLIES.map((text) =>
           h('button', { type: 'button', class: 'qp-chip', text, 'data-quick': text, disabled: busy,
-            onclick: () => { $('message').value = text; $('message').focus(); } }))));
+            onclick: () => { $('message').value = text; quickOpen = false; sig.actions = ''; renderActions(); $('message').focus(); } }))));
       }
     }
   } else {

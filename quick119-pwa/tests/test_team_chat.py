@@ -1098,6 +1098,19 @@ class LiveTeamChat(unittest.TestCase):
 
         self.call('POST', path + '/confirm', {'inquiry_id': iid})
         wait("document.querySelector('[data-action=arrive]') && !document.getElementById('composer').hidden")
+        # Quick replies stay folded into one line until asked for, and fold again once one is picked.
+        self.assertEqual(js("document.getElementById('quickToggle').getAttribute('aria-expanded')"), 'false')
+        self.assertEqual(js("document.querySelectorAll('[data-quick]').length"), 0)
+        js("document.getElementById('quickToggle').click()")
+        self.assertGreaterEqual(js("document.querySelectorAll('[data-quick]').length"), 3)
+        self.assertEqual(js("document.activeElement.id"), 'quickToggle')
+        quick = js("document.querySelector('[data-quick]').dataset.quick")
+        js("document.querySelector('[data-quick]').click()")
+        self.assertEqual(js("document.getElementById('message').value"), quick)
+        self.assertEqual(js("document.querySelectorAll('[data-quick]').length"), 0)
+        self.assertEqual(js("document.activeElement.id"), 'message')
+        self.assertNotIn(quick, [item.get('body') for item in self.call('GET', path + '/conversation')['items']], 'picking one does not send it')
+        js("document.getElementById('message').value = ''")
         wait("!document.getElementById('locationLink').hidden")
         self.assertEqual(js("document.getElementById('locationLink').target"), 'quick119-transport-location')
         self.assertIn(f'pid={pid}', js("document.getElementById('locationLink').href"))
@@ -1238,6 +1251,21 @@ class LiveTeamChat(unittest.TestCase):
         expected = f"document.querySelector('[data-expected=\"{pid}\"]')"
         wait(f"{expected}?.textContent.includes('구급대 확정 대기')")
         self.assertEqual(js("document.getElementById('tabExpected').textContent"), '도착 예정 1')
+        # The EMR row opens the patient's facts in place, so they stay reachable when the conversation has scrolled.
+        info = f"document.querySelector('[data-info=\"{pid}\"]')"
+        self.assertEqual(js(f"{info}.getAttribute('aria-expanded')"), 'false')
+        self.assertIsNone(js(f"document.querySelector('[data-info-for=\"{pid}\"]')"))
+        js(f"{info}.click()")
+        facts = js(f"document.querySelector('[data-info-for=\"{pid}\"]').textContent")
+        self.assertIn('필요 자원', facts)
+        self.assertIn('응급병상 1', facts)
+        self.assertEqual(js(f"{info}.getAttribute('aria-expanded')"), 'true')
+        self.assertEqual(js("document.activeElement.dataset.info"), pid)
+        time.sleep(3.5)  # a refresh from the panel keeps it open
+        self.assertTrue(js(f"Boolean(document.querySelector('[data-info-for=\"{pid}\"]'))"))
+        self.assertLessEqual(js("document.documentElement.scrollWidth"), 1280)
+        js(f"{info}.click()")
+        self.assertIsNone(js(f"document.querySelector('[data-info-for=\"{pid}\"]')"))
         self.call('POST', path + '/confirm', {'inquiry_id': iid})
         assign = f"document.querySelector('[data-assign=\"{pid}\"]')"
         wait(f"{assign} && !{assign}.disabled")
