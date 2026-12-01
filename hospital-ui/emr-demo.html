@@ -42,6 +42,15 @@
   .exp select{min-height:36px;padding:0 8px;border:1px solid #b6c1cd;border-radius:8px;background:#fff}
   .exp button{min-height:36px;padding:0 12px;border:1px solid #b6c1cd;border-radius:8px;background:#fff;color:var(--ink);font-weight:700}
   .exp button.go{border-color:var(--navy);background:var(--navy);color:#fff}
+  /* 환자 정보: 대화 기록이 길어져도 EMR에서 바로 펼쳐 본다 */
+  .exp-info{flex:1 0 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:2px 0 0;padding-top:8px;border-top:1px solid #e3eaf2}
+  .exp-info div{padding:6px 9px;border-radius:8px;background:#f4f7fb}
+  .exp-info div[data-wide=true]{grid-column:1/-1}
+  .exp-info div[data-tone=alert]{background:#fdeeee}
+  .exp-info div[data-tone=ok]{background:#e5f5ed}
+  .exp-info dt{font-size:11px;color:var(--muted)}
+  .exp-info dd{margin:1px 0 0;font-weight:700;overflow-wrap:anywhere}
+  .exp button[aria-expanded=true]{border-color:var(--navy);background:#edf3fb;color:var(--navy)}
   .exp-bed{padding:3px 10px;border-radius:10px;background:#dbe9fb;color:#153e75;font-weight:700}
   .sev{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:13px;background:#6b7788;color:#fff;font-size:11px;font-weight:900}
   .sev[data-sev=urgent]{background:#b4232a}.sev[data-sev=severe]{background:#c2410c}.sev[data-sev=moderate]{background:#f2c230;color:#3a2a00}.sev[data-sev=mild]{background:#1f6f4a}
@@ -143,6 +152,7 @@
   let pending = 0, unread = 0, open = true, threads = [];
   let stages = null;                     // 환자별 직전 상태. 첫 목록은 기준선이라 이미 도착한 환자를 다시 넣지 않는다.
   const choice = new Map();              // 환자별로 고른 침상(아직 배정 전)
+  const infoOpen = new Set();            // 환자 정보를 펼쳐 둔 환자
 
   const toPanel = (message) => frame.contentWindow?.postMessage({ source: 'quick119-emr-host', ...message }, location.origin);
   const cleanBeds = () => beds.filter((b) => b.state === 'clean');
@@ -199,7 +209,12 @@
     if (!list.length) { $('expected').replaceChildren(el('p', { class: 'expected-empty', text: '도착 예정 환자가 없습니다.' })); return; }
     $('expected').replaceChildren(...list.map((t) => {
       const bed = bedOf(t.patientId), free = cleanBeds();
-      const controls = [];
+      const facts = Array.isArray(t.summary) ? t.summary.filter((f) => f && typeof f.label === 'string' && typeof f.value === 'string') : [];
+      const shown = infoOpen.has(t.patientId);
+      const controls = [el('button', { type: 'button', 'data-info': t.patientId, 'aria-expanded': String(shown), text: '환자 정보', onclick: () => {
+        if (shown) infoOpen.delete(t.patientId); else infoOpen.add(t.patientId);
+        render(); document.querySelector(`[data-info="${CSS.escape(t.patientId)}"]`)?.focus();
+      } })];
       if (t.stage === 'accepted') controls.push(el('span', { text: '구급대 확정 대기' }));
       else if (bed) controls.push(el('span', { class: 'exp-bed', text: `${bed.bed} 배정` }));
       else {
@@ -211,13 +226,15 @@
       return el('div', { class: 'exp', 'data-expected': t.patientId },
         el('span', { class: 'sev', 'data-sev': t.severity, text: t.severityLabel }),
         el('div', { class: 'exp-main' }, el('strong', { text: t.title }), el('span', { text: `${t.status}` })),
-        el('div', { class: 'exp-ctl' }, ...controls));
+        el('div', { class: 'exp-ctl' }, ...controls),
+        shown ? el('dl', { class: 'exp-info', 'data-info-for': t.patientId }, ...(facts.length ? facts : [{ label: '환자 정보', value: '패널에서 받은 정보가 없습니다' }])
+          .map((f) => el('div', { 'data-tone': f.tone || '', 'data-wide': String(!!f.wide) }, el('dt', { text: f.label }), el('dd', { text: f.value })))) : null);
     }));
   }
   let drawn = '';
   function render() {
     // 3초마다 오는 같은 목록으로 다시 그리지 않는다(침상 고르는 중인 선택 상자가 닫히지 않도록).
-    const next = JSON.stringify([beds, threads.filter((t) => t.stage === 'accepted' || t.stage === 'confirmed'), [...choice]]);
+    const next = JSON.stringify([beds, threads.filter((t) => t.stage === 'accepted' || t.stage === 'confirmed'), [...choice], [...infoOpen]]);
     if (next !== drawn) { drawn = next; renderBeds(); renderExpected(); }
     const total = pending + unread;
     document.body.dataset.panel = open ? 'open' : 'closed';
