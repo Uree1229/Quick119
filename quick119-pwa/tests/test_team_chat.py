@@ -1072,7 +1072,8 @@ class LiveTeamChat(unittest.TestCase):
         click(thread)
         self.assertEqual(js("document.getElementById('handler').value"), '시연 담당자')
         self.assertIn('새 문의', js(f"document.querySelector('{thread}').textContent"))
-        self.assertEqual(js("document.title"), '(1) 퀵119 수용 문의')
+        hospital_name = self.call('GET', f'/api/hospitals/{hospital}')['name']
+        self.assertEqual(js("document.title"), f'{hospital_name} (1) · 수용 문의')
         self.assertIn('가상 테스트', js("document.querySelector('.qp-card').textContent"))
         # Everything needed to answer fits the narrow window: no sideways scroll, reply buttons and the warning in view.
         self.assertLessEqual(js("document.documentElement.scrollWidth"), 388)
@@ -1093,7 +1094,7 @@ class LiveTeamChat(unittest.TestCase):
         wait("document.querySelector('.qp-done')?.textContent.includes('목적지 확정을 기다리는 중')")
         self.assertEqual(inquiry(pid, iid)['state'], 'ACCEPTED')
         self.assertEqual(inquiry(pid, iid)['handled_by'], '시연 담당자')
-        self.assertEqual(js("document.title"), '퀵119 수용 문의')
+        self.assertEqual(js("document.title"), f'{hospital_name} · 수용 문의')
 
         self.call('POST', path + '/confirm', {'inquiry_id': iid})
         wait("document.querySelector('[data-action=arrive]') && !document.getElementById('composer').hidden")
@@ -1200,6 +1201,8 @@ class LiveTeamChat(unittest.TestCase):
         panel = "document.getElementById('panelFrame')?.contentDocument"
         desk.call('Page.navigate', url=self.api_url + f'/hospital/emr-demo.html?hid={hospital}')
         wait(f"{panel}?.getElementById('panel')?.dataset.conn === 'live'")
+        hospital_name = self.call('GET', f'/api/hospitals/{hospital}')['name']
+        wait(f"document.title === {json.dumps(hospital_name + ' · EMR')}")
         self.assertEqual(js("document.getElementById('panelFrame').getBoundingClientRect().width"), 619)
         # Wide enough for the messenger layout: the list and the chat sit side by side inside the panel.
         self.assertGreater(js(f"{panel}.getElementById('threads').getBoundingClientRect().width"), 200)
@@ -1213,6 +1216,7 @@ class LiveTeamChat(unittest.TestCase):
         pid = self.create_case()
         self.call('POST', f'/api/patients/{pid}/inquiries', {'hospital_ids': [hospital]})
         wait("document.getElementById('badge').textContent === '1'")
+        self.assertEqual(js("document.title"), f'{hospital_name} (1) · EMR')
         self.assertTrue(js("document.getElementById('toast').hidden"), 'no toast while the panel is open')
         js("document.getElementById('collapse').click()")
         wait("!document.getElementById('toast').hidden && !document.getElementById('dock').hidden")

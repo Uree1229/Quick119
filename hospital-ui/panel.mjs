@@ -164,10 +164,12 @@ function rows() {
 // 같은 출처의 화면(시연용 가상 EMR)에는 목록 요약도 보낸다.
 function notifyHost(list = rows()) {
   const pending = list.filter((row) => row.tone === 'alert').length, unread = list.reduce((sum, row) => sum + row.unread, 0);
-  document.title = (pending + unread ? `(${pending + unread}) ` : '') + '퀵119 수용 문의';
+  const hospitalName = hospital?.name || hid;
+  const total = pending + unread;
+  document.title = `${hospitalName}${total ? ` (${total})` : ''} · 수용 문의`;
   if (!embedded) return;
   window.parent.postMessage({ source: 'quick119-hospital-panel', pending, unread }, '*');
-  window.parent.postMessage({ source: 'quick119-hospital-panel', type: 'threads', hospital: hid, threads: threads.map((t, index) => ({
+  window.parent.postMessage({ source: 'quick119-hospital-panel', type: 'threads', hospital: hid, hospitalName, threads: threads.map((t, index) => ({
     patientId: t.patientId, title: list[index].title, age: t.patient.age ?? null, symptoms: t.patient.symptoms || '', stage: t.stage,
     status: list[index].status, severity: list[index].sev, severityLabel: SEVERITY[list[index].sev], eta: etaLabel(t.patient, now()),
     canChat: t.stage === 'confirmed' && !!chats.get(t.key)?.canSend })) }, location.origin);

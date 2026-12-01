@@ -117,6 +117,7 @@
   };
   const requested = new URLSearchParams(location.search).get('hid') || '';
   const hid = /^H\d{2}$/.test(requested) ? requested : 'H01';
+  let hospitalName = hid;
   const frame = $('panelFrame');
   frame.src = 'panel.html?hid=' + hid;
   // 가상 병상 현황. 이름은 가린 표기이며 실제 환자가 아니다.
@@ -227,7 +228,7 @@
     $('inbox').hidden = pending === 0; $('inbox').textContent = `답해야 하는 수용 문의 ${pending}건`;
     $('toast').hidden = open || total === 0;
     $('toastText').textContent = pending ? `답해야 하는 수용 문의 ${pending}건` : `구급대 새 메시지 ${unread}건`;
-    document.title = (total ? `(${total}) ` : '') + '가상 EMR 옆 채팅 패널 시연';
+    document.title = `${hospitalName}${total ? ` (${total})` : ''} · EMR`;
   }
   function show(next) { if (open === next) return; open = next; render(); (open ? $('collapse') : $('dock')).focus(); }
   $('collapse').addEventListener('click', () => show(false));
@@ -240,7 +241,10 @@
     const data = event.data;
     if (!data || data.source !== 'quick119-hospital-panel') return;
     if (data.type === 'threads') {
-      if (data.hospital === hid && Array.isArray(data.threads)) sync(data.threads.filter((t) => t && typeof t.patientId === 'string' && typeof t.title === 'string'));
+      if (data.hospital === hid && Array.isArray(data.threads)) {
+        hospitalName = data.hospitalName || hid;
+        sync(data.threads.filter((t) => t && typeof t.patientId === 'string' && typeof t.title === 'string'));
+      }
       return;
     }
     if (!Number.isInteger(data.pending) || data.pending < 0) return;
