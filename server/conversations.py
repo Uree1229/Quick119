@@ -93,8 +93,8 @@ def _event_item(event, hospital_name):
         'transport_recheck_required': f'{name}의 변경된 조건이 이 환자에게 영향을 줄 수 있습니다. 병원의 수용 유지 여부를 재확인합니다.',
         'transport_conditions_restored': f'{name}의 조건에서 확인된 위험 사유가 해소됐습니다.',
         'transport_recheck_acknowledged': f'{name}에서 현재 조건을 확인하고 기존 수용을 유지했습니다.',
-        'transport_alternative_requested': f'{name}의 조정 요청에 따라 대체병원 탐색을 시작합니다. 현재 목적지는 유지합니다.',
-        'transport_inquiry_started': '대체병원 자동 문의를 시작했습니다. 새 목적지는 사람이 확정합니다.',
+        'transport_alternative_requested': f'{name}의 조정 요청에 따라 대체병원 탐색을 시작합니다.',
+        'transport_inquiry_started': '대체병원 자동 문의를 시작했습니다.',
         'transport_inquiry_candidates_preserved':
             '이전에 수용 가능했던 병원은 확정 후보로 유지합니다. 새 미문의 병원 한 곳에 문의합니다.',
         'transport_inquiry_decision': '현재 위치와 병원 회신을 바탕으로 다음 대체 문의를 판단했습니다.',
