@@ -42,6 +42,19 @@ class CommandPoolTests(unittest.TestCase):
                     if key in example:
                         self.assertEqual(result.get(key), example[key], result)
 
+    def test_request_endings_share_one_canonical_form(self):
+        for text in ['탐색해', '탐색해요', '탐색하자', '탐색할게요', '탐색 부탁해요', '탐색해 주실래요', '탐색 좀 해줘']:
+            self.assertEqual(commands.canonical_request(re.sub(r'\s+', '', text)), '탐색해줘', text)
+        for text in ['찾아봐요', '찾아 주세요', '찾아줄래요']:
+            self.assertIn(commands.canonical_request(re.sub(r'\s+', '', text)), {'찾아줘', '찾아봐줘'}, text)
+        self.assertEqual(commands.canonical_request('빠진거뭐예요'), '빠진거뭐야')
+        for text, action in [('전송해요', 'submit'), ('취소해요', 'undo'), ('맥박 112로 바꿔요', 'edit'),
+                             ('변경 이력 보여줘요', 'history'), ('확정해요', 'confirm')]:
+            self.assertEqual(parse(text)['action'], action, text)
+        for text, reason in [('전송하지 마세요', 'NEGATED_COMMAND'), ('혈압 수정했어요', 'HISTORICAL_COMMAND'),
+                             ('지워도 돼요?', 'CONDITIONAL_COMMAND')]:
+            self.assertEqual(parse(text).get('reason'), reason, text)
+
     def test_legacy_exact_edit_shape_preserves_payload_for_reextraction(self):
         self.assertEqual(parse('나이 65세로 수정해 줘'),
             dict(action='edit', field='age', text='나이 65세'))

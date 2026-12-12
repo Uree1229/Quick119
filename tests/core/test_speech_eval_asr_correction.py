@@ -8,7 +8,35 @@ from pathlib import Path
 
 from speech_eval import asr_correction as ac
 
-ROOT = Path(__file__).resolve().parents[2]
+# Small synthetic regressions, not an evaluation corpus or real patient reports.
+CLEAN_REPORTS = (
+    '58세 남성입니다. 15분 전부터 가슴 통증이 있고 의식은 명료하며 호흡은 정상입니다. '
+    '혈압 124에 82, 맥박 96회, 산소포화도 97퍼센트, 체온 37.1도, 호흡수 18회입니다. '
+    '구토와 출혈은 없고 혈당은 아직 측정하지 않았습니다. 증상이 시작될 당시에는 앉아 있었습니다. '
+    '보호자가 동행하며 복용약 이름은 아직 확인하지 못했습니다.',
+    '9세 여아입니다. 보호자는 한 시간 전부터 열이 나고 속이 울렁거린다고 말합니다. '
+    '의식은 명료하고 호흡은 정상입니다. 체온 38.3도, 맥박 108회, 호흡수 24회, 산소포화도 98퍼센트입니다. '
+    '혈압과 혈당은 미측정이고 구토와 설사는 없으며 기침 여부는 미확인입니다. '
+    '이전에 두드러기가 있었지만 현재 피부 발진이 있는지는 확인하지 못했습니다.',
+)
+CLEAN_UTTERANCES = (
+    '나이 68세, 성별 여성.',
+    '흉통과 호흡곤란 있음. 구토와 출혈 없음.',
+    '경련과 실신 의심 아님. 마비 없고 요통 없음.',
+    '기침, 피 섞인 가래가 있습니다.',
+    '흉통이 없는 것은 아님. 호흡곤란이 있는지 미확인.',
+    '의식 명료, 호흡 정상.',
+    '의식 미확인. 호흡 확인 불가.',
+    '혈압 118에 76, 맥박 90회, 산소포화도 97퍼센트.',
+    '체온 37.3도, 호흡수 분당 20회, 혈당 105 mg/dL.',
+    '혈압 백이십에 팔십. 맥박 아흔둘. 혈당 백오 밀리그램 퍼 데시리터.',
+    'BP 110/70 mmHg, HR 96 bpm, SpO2 98%, RR 18/min.',
+    '혈압 대략 120에 80. 맥박 90에서 100 사이.',
+    '혈압 120 80이 나왔어. 맥박 100이 넘습니다.',
+    '아버지는 흉통이 있음. 과거력으로 천식이 있음.',
+    '환자 정보로 전송. 확인 완료.',
+    '맥박 94로 수정해 줘. 체온 읽어 줘.',
+)
 
 
 class JamoDistance(unittest.TestCase):
@@ -104,10 +132,10 @@ class Suggestions(unittest.TestCase):
         self.assertEqual(self.corrector.suggest('속이 울렁거린다고 말합니다'), [])              # 용어 뒤에 올 수 없는 어미
 
     def test_clean_long_reports_get_no_suggestions_or_flags(self):
-        reports = json.loads((ROOT / 'datasets' / 'voice' / 'team_long_reports_20261031.json').read_text(encoding='utf-8'))
-        for case in reports['cases']:
-            self.assertEqual(self.corrector.suggest(case['reference_text']), [], case['id'])
-            self.assertEqual(ac.numeric_flags(case['reference_text']), [], case['id'])
+        for text in CLEAN_REPORTS:
+            with self.subTest(text=text):
+                self.assertEqual(self.corrector.suggest(text), [])
+                self.assertEqual(ac.numeric_flags(text), [])
 
     def test_context_must_fit_the_kind_of_term(self):
         self.assertEqual(self.corrected('채온 36.8도입니다'), '체온 36.8도입니다')          # 측정 항목 + 수치
@@ -133,10 +161,10 @@ class Suggestions(unittest.TestCase):
         for text in ('경련 실신 의심 아님', '흉통 의심. 복통 의심.', '통통 의심 복통 의심', '의심 있음'):
             self.assertEqual(self.corrector.suggest(text), [], text)
 
-    def test_clean_development_scripts_get_no_suggestions(self):
-        corpus = json.loads((ROOT / 'speech_eval' / 'corpus_dev.json').read_text(encoding='utf-8'))
-        changed = [case['id'] for case in corpus['cases'] if self.corrector.suggest(case['reference_text'])]
-        self.assertEqual(changed, [])
+    def test_clean_synthetic_utterances_get_no_suggestions(self):
+        for text in CLEAN_UTTERANCES:
+            with self.subTest(text=text):
+                self.assertEqual(self.corrector.suggest(text), [])
 
 
 class NumericFlags(unittest.TestCase):
@@ -215,9 +243,10 @@ class NumericFlags(unittest.TestCase):
         self.assertEqual(self.kinds('혈압 1876, 맥박 84'), [('merged_blood_pressure', '1876', [])])
         self.assertEqual(ac.numeric_flags('혈압 120/80'), [])
 
-    def test_clean_development_scripts_get_no_flags(self):
-        corpus = json.loads((ROOT / 'speech_eval' / 'corpus_dev.json').read_text(encoding='utf-8'))
-        self.assertEqual([case['id'] for case in corpus['cases'] if ac.numeric_flags(case['reference_text'])], [])
+    def test_clean_synthetic_utterances_get_no_flags(self):
+        for text in CLEAN_UTTERANCES:
+            with self.subTest(text=text):
+                self.assertEqual(ac.numeric_flags(text), [])
 
 
 class RecordingPackage(unittest.TestCase):

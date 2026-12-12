@@ -27,7 +27,7 @@ _COMPOUND = re.compile(r'(?:수정|정정|변경|추가|삭제|확인|확정|전
                       r'(?:수정|정정|변경|추가|삭제|확인|확정|전송|반영|취소|지워|지우|보내|읽어|입력|기록|저장)')
 _REQUEST = r'(?:해(?:줘|주세요|주십시오|줄래|줄래요|주실래요|주시겠어요|줄수있어|줄수있나요|봐|봐줘)?|줘|주세요|주십시오|줄래|줄래요|주실래요|주시겠어요|봐|봐줘)?'
 _DIRECT_REQUEST = r'(?:줘|주세요|주십시오|줄래|줄래요|주실래요|주시겠어요|줄수있어|줄수있나요|봐|봐줘)?'
-_POLITE_PREFIX = re.compile(r'^(?:(?:저기|자|일단|우선|그러면|그럼|이제|혹시|제발)\s*[,，]?\s*){1,3}')
+_POLITE_PREFIX = re.compile(r'^(?:(?:저기|자|일단|우선|그러면|그럼|이제|혹시|제발|좀)\s*[,，]?\s*){1,3}')
 _REMOVE_WORD = re.compile(r'(?:(?:삭제|제거|초기화)' + _REQUEST + r'|(?:지워|빼|비워)' + _DIRECT_REQUEST + r')$')
 _EDIT_END = re.compile(r'(?:으로|로)?(?:수정|정정|변경)' + _REQUEST + r'$|(?:으로|로)?(?:고쳐|바꿔)' + _DIRECT_REQUEST + r'$')
 _EDIT_PREFIX = re.compile(r'^(?:수정|정정|변경)(?:해)?[:：]?')
@@ -51,6 +51,47 @@ def catalog():
 
 def _compact(value):
     return re.sub(r'\s+', '', value).casefold()
+
+
+# Spoken requests end in many equivalent forms (해/해요/하자/할게요/해 주실래요, 찾아요/찾아봐요,
+# 부탁해, 뭐예요). Only the sentence ending is rewritten to the one form the grammar already
+# lists, so everything before it keeps its offsets for payload extraction. Safety checks
+# (negation, condition, quote, past report, compound) still run on the original text first.
+_HADA_REQUEST = re.compile(
+    r'(?:좀)?(?:해(?:줘요|주세요|주십시오|주라|줄래요?|주실래요|주시겠어요|주시겠습니까|줄수있어요?|줄수있나요|'
+    r'줄수있을까요|봐줘요?|봐요?|요|라|줘)?|하(?:자|세요|십시오|기)|합시다|할게요?|할께요?|할래요?|합니다|'
+    r'하겠습니다|하겠어요?)$')
+_FAVOR = re.compile(r'(?:좀)?(?:부탁(?:해(?:요)?|합니다|드립니다|드려요|드릴게요))$')
+_VERB_REQUEST = re.compile(
+    r'(?P<stem>(?:찾아|알아|읽어|알려|보여|불러|말해|물어|되돌려|돌려|바꿔|고쳐|지워|비워|적어|넣어|보내|띄워|열어|'
+    r'걸어|넘겨)(?:봐)?)(?:줘요|주세요|주십시오|주라|줄래요?|주실래요|주시겠어요|주시겠습니까|줄수있어요?|줄수있나요|'
+    r'줄수있을까요|요|라|줘)?$')
+_NOUN_POLITE = re.compile(r'(?P<noun>취소|확인|확정|전송|탐색|검색|정리|요약|도움말|사용법)(?:이)?요$')
+_SOFT_END = re.compile(r'(?<=[어아여가와봐줘돼래게네지나])요$')
+
+
+def canonical_request(compact):
+    """Rewrite only the final request ending of a compact (spaceless, casefolded) phrase."""
+    if _FAVOR.search(compact):
+        return _FAVOR.sub('해줘', compact)
+    if _HADA_REQUEST.search(compact):
+        return _HADA_REQUEST.sub('해줘', compact)
+    verb = _VERB_REQUEST.search(compact)
+    if verb:
+        return compact[:verb.start()] + verb['stem'] + '줘'
+    noun = _NOUN_POLITE.search(compact)
+    if noun:
+        return compact[:noun.start()] + noun['noun']
+    what = re.search(r'(?:뭐(?:예요|에요|죠|지|임|냐|야)|뭔가요|뭔데)$', compact)
+    if what:
+        return compact[:what.start()] + '뭐야'
+    if _SOFT_END.search(compact):
+        return compact[:-1]
+    return compact
+
+
+def _canonical(value):
+    return canonical_request(_compact(value))
 
 
 def _content_at(original, compact_start, compact_end=None):
@@ -115,7 +156,9 @@ def parse(text, resolve_field, *, observation_fields=None, config=None):
         return reject('MULTIPLE_COMMANDS')
 
     trimmed = _POLITE_PREFIX.sub('', value).strip()
-    compact_trimmed = _compact(trimmed)
+    raw_compact = _compact(trimmed)
+    # Matching uses one canonical ending; offsets before the ending equal raw_compact's.
+    compact_trimmed = canonical_request(raw_compact)
     actions = config.get('actions', {})
 
     def review_result(selected=None, selected_fields=None):
@@ -132,12 +175,13 @@ def parse(text, resolve_field, *, observation_fields=None, config=None):
     # legacy confirmation meaning, while reports of past actions are rejected.
     for action, spec in actions.items():
         aliases = spec.get('aliases', [])
-        if any(compact_trimmed == _compact(alias) for alias in aliases):
+        if any(raw_compact == _compact(alias) or compact_trimmed == _canonical(alias) for alias in aliases):
             return review_result() if action == 'review' else dict(action=action, field=None, text=original)
     if has_control and _HISTORY.search(value):
         return reject('HISTORICAL_COMMAND')
     for action, spec in actions.items():
-        if any(re.fullmatch(pattern, compact_trimmed) for pattern in spec.get('patterns', [])):
+        if any(re.fullmatch(pattern, compact_trimmed) or re.fullmatch(pattern, raw_compact)
+               for pattern in spec.get('patterns', [])):
             return review_result() if action == 'review' else dict(action=action, field=None, text=original)
 
     field_history = _FIELD_HISTORY.search(compact_trimmed)

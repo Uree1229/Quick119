@@ -61,7 +61,6 @@ speech_eval/ANNOTATION.md text eol=lf
 speech_eval/README.md text eol=lf
 speech_eval/__init__.py text eol=lf
 speech_eval/__main__.py text eol=lf
-speech_eval/corpus_dev.json text eol=lf
 speech_eval/metrics.py text eol=lf
 speech_eval/recordings_synthetic_example.json text eol=lf
 speech_eval/runner.py text eol=lf

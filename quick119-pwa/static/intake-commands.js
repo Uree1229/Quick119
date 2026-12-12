@@ -20,22 +20,40 @@
 
   const target = /^(?:(?:목적지(?:로)?|이송(?:지|할|하기로한|예정인)|수용(?:을)?(?:한|허가한|확정한|확정된|결정된)|받아준|선정된|배정된|확정(?:된|한))(?:병원|응급실)?|병원|응급실)(?:측|쪽)?(?:으로|에게|에|로|이랑|과|의)?(?:좀)?/;
   const call = /^(?:(?:전화|통화)(?:를)?(?:좀)?(?:연결(?:해)?|걸어|걸|해)|연락(?:을)?(?:해)|(?:전화번호|연락처)(?:를)?(?:알려|보여))(?:줘|주세요|줄래요?|주실래요|주시겠어요)?$/;
+  // Same ending rules as server/voice_commands.canonical_request: rewrite only the final request
+  // ending (해요/하자/할게요/알려줘요/찾아봐요/부탁해…) so one listed form covers its variants.
+  const hadaRequest = /(?:좀)?(?:해(?:줘요|주세요|주십시오|주라|줄래요?|주실래요|주시겠어요|주시겠습니까|줄수있어요?|줄수있나요|줄수있을까요|봐줘요?|봐요?|요|라|줘)?|하(?:자|세요|십시오|기)|합시다|할게요?|할께요?|할래요?|합니다|하겠습니다|하겠어요?)$/;
+  const favor = /(?:좀)?(?:부탁(?:해(?:요)?|합니다|드립니다|드려요|드릴게요))$/;
+  const verbRequest = /((?:찾아|알아|읽어|알려|보여|불러|말해|물어|되돌려|돌려|바꿔|고쳐|지워|비워|적어|넣어|보내|띄워|열어|걸어|넘겨)(?:봐)?)(?:줘요|주세요|주십시오|주라|줄래요?|주실래요|주시겠어요|주시겠습니까|줄수있어요?|줄수있나요|줄수있을까요|요|라|줘)?$/;
+  function canonicalEnding(phrase) {
+    if (favor.test(phrase)) return phrase.replace(favor, '해줘');
+    if (hadaRequest.test(phrase)) return phrase.replace(hadaRequest, '해줘');
+    const verb = verbRequest.exec(phrase);
+    if (verb) return phrase.slice(0, verb.index) + verb[1] + '줘';
+    return phrase.replace(/([어아여가와봐줘돼래게네지나])요$/, '$1');
+  }
+  function compactPhrase(text) {
+    return String(text || '').trim().replace(/\s+/g, '').replace(/[.!?]+$/, '').replace(/^(?:지금|이제|그럼|좀)/, '');
+  }
   function isHospitalCall(text) {
-    const phrase = text.trim().replace(/\s+/g, '').replace(/[.!?]+$/, '').replace(/^(?:지금|이제|그럼)/, '');
+    const phrase = compactPhrase(text);
     const match = target.exec(phrase);
-    return !!match && call.test(phrase.slice(match[0].length));
+    if (!match) return false;
+    const rest = phrase.slice(match[0].length);
+    return call.test(rest) || call.test(canonicalEnding(rest));
   }
   // 이송 화면 명령: 화면 전환과 상태 읽기만 한다. 문의·목적지 확정·출발은 실행하지 않고 화면 버튼으로만 한다.
   const end = '(?:줘|주세요|줄래요?|주실래요|주시겠어요|해줘|해주세요)?';
+  const move = '(?:가|가자|이동|이동해줘|넘어가|넘겨줘|전환|전환해줘|돌아가|돌아가자)';
   const transportCommands = [
-    ['map', new RegExp(`^(?:(?:지도|경로|길안내|내비(?:게이션)?)(?:을|를|으로|로|화면으로|화면)?(?:보여|띄워|열어|켜|바꿔|전환해)${end}|지도(?:로|화면|화면으로)?)$`)],
-    ['chat', new RegExp(`^(?:(?:채팅|대화|메시지)(?:을|를|으로|로|화면으로|화면)?(?:보여|띄워|열어|바꿔|전환해|돌아가)${end}|(?:채팅|대화)(?:으로|로|화면으로)(?:돌아가)?)$`)],
+    ['map', new RegExp(`^(?:(?:지도|경로|길안내|내비(?:게이션)?)(?:을|를|으로|로|화면으로|화면)?(?:보여|띄워|열어|켜|바꿔|전환해)${end}|지도(?:로|화면|화면으로)?|(?:지도|경로|내비(?:게이션)?)(?:화면)?(?:으로|로)${move})$`)],
+    ['chat', new RegExp(`^(?:(?:채팅|대화|메시지)(?:을|를|으로|로|화면으로|화면)?(?:보여|띄워|열어|바꿔|전환해|돌아가)${end}|(?:채팅|대화)(?:으로|로|화면으로)(?:돌아가)?|(?:채팅|대화|메시지)(?:화면)?(?:으로|로)${move})$`)],
     ['eta', new RegExp(`^(?:(?:병원|목적지)?(?:까지)?(?:도착(?:까지)?)?(?:얼마나|몇분|시간얼마나)(?:더)?(?:남았|걸려|걸리)(?:어|어요|나요|니|지)?|(?:남은|도착)(?:시간|거리)(?:알려|말해)?${end}|언제도착(?:해|해요|하나요|하지)?)$`)],
     ['status', new RegExp(`^(?:(?:문의|병원|수용)(?:상태|현황|진행상황|결과)(?:알려|말해|보여)?${end}|(?:어느|어떤)병원(?:에서|이)?(?:답|회신|응답|수용)(?:이)?(?:왔|했|됐)(?:어|어요|나요|니)?)$`)],
   ];
   function transportCommand(text) {
-    const phrase = String(text || '').trim().replace(/\s+/g, '').replace(/[.!?]+$/, '').replace(/^(?:지금|이제|그럼)/, '');
-    return transportCommands.find(([, pattern]) => pattern.test(phrase))?.[0] || null;
+    const phrase = compactPhrase(text), canonical = canonicalEnding(phrase);
+    return transportCommands.find(([, pattern]) => pattern.test(phrase) || pattern.test(canonical))?.[0] || null;
   }
   function dialNumber(phone) {
     const number = String(phone || '').replace(/[\s()-]/g, '');
