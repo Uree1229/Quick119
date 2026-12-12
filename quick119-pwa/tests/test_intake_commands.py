@@ -175,6 +175,35 @@ class CommandChat(unittest.TestCase):
         missing = self.send('뭐 빠졌는지 알려 줘', source='speech', alternatives=['전송하지 마'])
         self.assertEqual(missing['action'], 'missing')
 
+    def test_command_variants_across_endings_honorifics_spacing_and_synonyms(self):
+        variants = {
+            'submit': ['탐색해', '탐색해요', '탐색 해 주세요', '탐색 시작해요', '탐색하자', '탐색할게요', '탐색 좀 해줘',
+                       '탐색 부탁해', '병원 찾아', '병원 찾아요', '병원 좀 찾아봐요', '병원 찾기', '병원 탐색 시작합시다',
+                       '근처 병원 찾아줄래요', '전송해요', '전송하자', '보내줘요'],
+            'review': ['정리해', '정리해요', '정리 좀 해줘', '요약해요', '다시 읽어줘요', '환자 정보 보여줘요', '요약 부탁해요'],
+            'undo': ['취소해요', '취소요', '방금 입력 취소해요', '되돌려요', '방금 거 되돌려 주세요'],
+            'missing': ['빠진 항목 알려줘요', '빠진 거 뭐야', '빠진 거 뭐예요', '남은 항목 뭐예요', '뭐 빠졌어요'],
+            'history': ['변경 이력 보여줘요', '수정 이력 보여 주세요', '변경 이력 보여 줄래요'],
+            'help': ['도움말 보여줘요', '사용법 알려 주세요', '명령어 알려줘요', '도움말이요'],
+            'repeat_question': ['질문 다시 해줘요', '질문 다시 해', '다시 물어봐요'],
+            'confirm': ['확정해요', '이대로 확정해요', '확인했어요', '확정이요'],
+            'edit': ['맥박 112로 수정해요', '맥박 112로 바꿔요', '맥박 112로 고쳐 주세요', '맥박 112로 변경해요', '맥박 112로 수정할게요'],
+            'remove': ['혈압 지워요', '혈압 삭제해요', '혈압 기록 지워 주세요'],
+            'add': ['맥박 82회 추가해요', '맥박 82회 추가할게요'],
+        }
+        for action, texts in variants.items():
+            for text in texts:
+                with self.subTest(text=text):
+                    self.assertEqual(self.send(text)['action'], action)
+        # Reports and refused controls must stay non-commands across the same endings.
+        for text in ['흉통 있어요', '혈압 120에 80', '의식 명료해요', '맥박 110회입니다', '통증 호소합니다', '숨쉬기 힘들어요',
+                     '전송하지 마세요', '탐색할까요', '탐색해도 돼요?', '어제 전송했어요', '혈압 수정했어요',
+                     '보호자가 병원 찾아달래요', '지워도 돼요?']:
+            with self.subTest(text=text):
+                self.assertNotIn(self.send(text)['action'],
+                                 {'submit', 'review', 'undo', 'missing', 'history', 'help', 'repeat_question',
+                                  'confirm', 'edit', 'remove', 'add'})
+
 
     def test_spoken_corrections_preserve_source_and_undo(self):
         self.send('20세 남성, 맥박 98회')

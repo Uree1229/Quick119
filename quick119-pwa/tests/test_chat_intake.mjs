@@ -899,7 +899,8 @@ test('voice overflow preserves all final text but prevents sending an overlong r
 test('contact requests use the confirmed destination and stay out of the shared conversation', async () => {
   const h = harness(); await settle();
   const {isHospitalCall, dialNumber} = h.window.Quick119Intake;
-  for (const phrase of ['확정된 병원에게 전화해줘', '이송할 응급실에 전화 걸어줄래?', '받아준 병원 연락처 알려 주세요', '목적지 병원과 통화 연결해줘']) {
+  for (const phrase of ['확정된 병원에게 전화해줘', '이송할 응급실에 전화 걸어줄래?', '받아준 병원 연락처 알려 주세요', '목적지 병원과 통화 연결해줘',
+    '병원에 전화 연결해줘요', '확정된 병원에 전화해요', '목적지 병원 연락처 알려줘요', '병원에 전화 좀 걸어 주세요']) {
     assert.equal(isHospitalCall(phrase), true, phrase);
   }
   for (const phrase of ['병원에 전화하지 마', '보호자에게 전화해줘', '병원에서 전화했어', '병원에 전화해 달라고 했어']) {
@@ -924,7 +925,10 @@ test('transport commands switch the view or answer locally and never post to the
   const h = harness(); await settle();
   const {transportCommand} = h.window.Quick119Intake;
   const expected = {'지도 보여 줘': 'map', '지도로': 'map', '경로 화면 띄워줘': 'map', '채팅으로': 'chat', '대화 화면으로 돌아가': 'chat',
-    '남은 시간 알려줘': 'eta', '언제 도착해?': 'eta', '병원까지 얼마나 남았어': 'eta', '문의 상태 알려줘': 'status', '어느 병원에서 답 왔어?': 'status'};
+    '남은 시간 알려줘': 'eta', '언제 도착해?': 'eta', '병원까지 얼마나 남았어': 'eta', '문의 상태 알려줘': 'status', '어느 병원에서 답 왔어?': 'status',
+    '지도 보여줘요': 'map', '지도 띄워 주세요': 'map', '지도로 가자': 'map', '경로 화면으로 이동': 'map', '채팅으로 돌아가요': 'chat',
+    '대화 화면 보여줘요': 'chat', '채팅 화면으로 넘어가': 'chat', '얼마나 남았어요': 'eta', '언제 도착해요': 'eta',
+    '남은 시간 알려 주세요': 'eta', '문의 상태 알려줘요': 'status', '수용 현황 보여 주세요': 'status'};
   for (const [phrase, kind] of Object.entries(expected)) assert.equal(transportCommand(phrase), kind, phrase);
   for (const phrase of ['지도 없이 갑니다', '채팅 잘 됩니다', '남은 시간 동안 산소 투여 중', '병원 상태가 안 좋대요', '환자 상태 알려드립니다', '5분 남았습니다'])
     assert.equal(transportCommand(phrase), null, phrase);

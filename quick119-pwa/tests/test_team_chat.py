@@ -423,6 +423,7 @@ class LiveTeamChat(unittest.TestCase):
         wait("document.querySelector('#transport-workspace[data-view=gps]') && document.querySelectorAll('#car-route-map .leaflet-marker-icon').length > 0")
         self.assertEqual(evaluate("document.querySelector('.bottom-nav [aria-current=page]').textContent.trim()"), '지도')
         self.assertIn('시연 병원', evaluate("document.getElementById('transport-hospitals-title').textContent"))
+        self.assertTrue(evaluate("document.getElementById('transport-hospital-status').hidden"))
         self.assertEqual(evaluate("new URL(location.href).searchParams.has('pid')"), False)
         evaluate("document.querySelector('[data-workspace-view=chat]').click()")
         self.assertEqual(evaluate("document.querySelector('.bottom-nav [aria-current=page]').textContent.trim()"), '채팅')

@@ -884,7 +884,8 @@
     const displayed = displayedHospitals();
     const overview = displayed.some(hospital => hospital.reference);
     $('hospitals-title').textContent = overview ? '시연 병원' : '후보 병원';
-    if (overview) $('hospital-status').textContent = '환자 조건과 무관한 시연 병원입니다. 수용 여부는 확인되지 않았습니다.';
+    $('hospital-status').hidden = overview;
+    if (overview) $('hospital-status').textContent = '';
     else if (overviewShown) $('hospital-status').textContent = snapshot?.active_hospital_session
       ? '목적지가 확정됐습니다.' : '환자 정보를 확인한 뒤 병원 탐색을 시작해 주세요.';
     overviewShown = overview;
@@ -1140,7 +1141,7 @@
         renderHospitals();
         $('reload-hospitals').hidden = true;
       } catch (failure) {
-        if (!candidates) $('hospital-status').textContent = '병원 기본 목록을 불러오지 못했습니다. 접수 대화와 최종 확인 후 후보 탐색은 계속할 수 있습니다.';
+        if (!candidates) { $('hospital-status').textContent = '병원 기본 목록을 불러오지 못했습니다. 접수 대화와 최종 확인 후 후보 탐색은 계속할 수 있습니다.'; $('hospital-status').hidden = false; }
         $('reload-hospitals').hidden = false;
       } finally { hospitalTask = null; $('reload-hospitals').disabled = false; }
     })();
